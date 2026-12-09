@@ -424,7 +424,8 @@ def find_deals(max_price, min_price, sort_by, min_sales, pages):
             })
         if not cursor:
             break
-    rows.sort(key=lambda r: r["disc"], reverse=True)
+    if sort_by == "highest_discount":
+        rows.sort(key=lambda r: r["disc"], reverse=True)
     return rows
 
 
@@ -674,6 +675,11 @@ async def alert_loop():
         channel_id = int(ALERT_CHANNEL_ID)
         channel = client.get_channel(channel_id) or await client.fetch_channel(channel_id)
         rows = await asyncio.get_running_loop().run_in_executor(None, find_auctions, ALERT_MAX_PRICE, ALERT_HOURS)
+        if getattr(rows, "page_limit_hit", False):
+            logger.warning(
+                "Automatic alert scan reached the %s-page limit; results may be incomplete.",
+                AUCTION_PAGES_DEFAULT,
+            )
         now = datetime.now(UTC)
         client.seen = {i: e for i, e in client.seen.items() if e > now}  # Drop expired auctions.
         new = [r for r in rows if r["disc"] >= ALERT_MIN_DISCOUNT and r["id"] not in client.seen][:10]

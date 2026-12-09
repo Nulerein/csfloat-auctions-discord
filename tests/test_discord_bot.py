@@ -341,6 +341,34 @@ class ListingSearchTests(unittest.TestCase):
         self.assertEqual(api_get.call_args.args[1]["min_price"], 1000)
         self.assertEqual(api_get.call_args.args[1]["min_ref_qty"], 20)
 
+    def test_find_deals_preserves_most_recent_order(self):
+        payload = [
+            {
+                "id": "newest-lower-discount",
+                "state": "listed",
+                "price": 900,
+                "reference": {"predicted_price": 1000},
+                "created_at": NOW.isoformat(),
+            },
+            {
+                "id": "older-higher-discount",
+                "state": "listed",
+                "price": 500,
+                "reference": {"predicted_price": 1000},
+                "created_at": (NOW - timedelta(hours=1)).isoformat(),
+            },
+        ]
+        with (
+            patch.object(discord_bot, "make_session"),
+            patch.object(discord_bot, "api_get", return_value=payload),
+        ):
+            results = discord_bot.find_deals(100, 10, "most_recent", 20, 1)
+
+        self.assertEqual(
+            [row["id"] for row in results],
+            ["newest-lower-discount", "older-higher-discount"],
+        )
+
 
 class ListingFormatTests(unittest.TestCase):
     def test_auction_includes_time_remaining_and_float(self):
@@ -728,6 +756,27 @@ class ConcurrentManualHistoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sorted(saved[-1]), ["1", "2"])
         self.assertEqual(sorted(saved[-1]["1"]), ["auction-1", "auction-2"])
         self.assertEqual(sorted(saved[-1]["2"]), ["auction-1", "auction-2"])
+
+
+
+class AlertLoopTests(unittest.IsolatedAsyncioTestCase):
+    async def test_alert_loop_logs_when_scan_hits_page_limit(self):
+        channel = SimpleNamespace(send=AsyncMock())
+        rows = discord_bot.SearchResult([], page_limit_hit=True)
+        loop = SimpleNamespace(run_in_executor=AsyncMock(return_value=rows))
+
+        with (
+            patch.object(discord_bot, "ALERT_CHANNEL_ID", "123"),
+            patch.object(discord_bot.client, "get_channel", return_value=channel),
+            patch.object(discord_bot.client, "fetch_channel", new=AsyncMock()),
+            patch.object(discord_bot.client, "seen", {}),
+            patch.object(discord_bot.asyncio, "get_running_loop", return_value=loop),
+            patch.object(discord_bot, "save_seen"),
+            self.assertLogs(discord_bot.logger, level="WARNING") as logs,
+        ):
+            await discord_bot.alert_loop.coro()
+
+        self.assertTrue(any("results may be incomplete" in line for line in logs.output))
 
 
 if __name__ == "__main__":
