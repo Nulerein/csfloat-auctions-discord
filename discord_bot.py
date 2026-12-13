@@ -72,6 +72,21 @@ def parse_float_setting(
     return value
 
 
+def parse_int_setting(name, raw_value, default, *, minimum=None, maximum=None):
+    """Parse and validate an integer environment setting."""
+    if raw_value is None or not raw_value.strip():
+        return default
+    try:
+        value = int(raw_value)
+    except ValueError:
+        raise ValueError(f"{name} must be an integer.") from None
+    if minimum is not None and value < minimum:
+        raise ValueError(f"{name} must be at least {minimum}.")
+    if maximum is not None and value > maximum:
+        raise ValueError(f"{name} must be at most {maximum}.")
+    return value
+
+
 def parse_optional_discord_id(name, value):
     """Return an optional Discord snowflake string, rejecting non-numeric IDs."""
     if value is None:
@@ -85,6 +100,10 @@ def parse_optional_discord_id(name, value):
 
 
 MIN_ALERT_INTERVAL_MIN = 1  # Never poll CSFloat more often than once a minute.
+MAX_AUCTION_PAGES = 300
+MAX_AUCTION_TOP = 90
+AUCTION_PAGES_DEFAULT = MAX_AUCTION_PAGES
+AUCTION_TOP_DEFAULT = MAX_AUCTION_TOP
 
 try:
     GUILD_ID = parse_optional_discord_id("GUILD_ID", os.getenv("GUILD_ID"))
@@ -92,8 +111,16 @@ try:
         "ALERT_CHANNEL_ID", os.getenv("ALERT_CHANNEL_ID")
     )
     ALERT_INTERVAL_MIN = parse_float_setting(
-        "ALERT_INTERVAL_MIN", os.getenv("ALERT_INTERVAL_MIN"), 5,
+        "ALERT_INTERVAL_MIN", os.getenv("ALERT_INTERVAL_MIN"), 30,
         minimum=MIN_ALERT_INTERVAL_MIN,
+    )
+    ALERT_PAGES = parse_int_setting(
+        "ALERT_PAGES", os.getenv("ALERT_PAGES"), AUCTION_PAGES_DEFAULT,
+        minimum=1, maximum=MAX_AUCTION_PAGES,
+    )
+    ALERT_TOP = parse_int_setting(
+        "ALERT_TOP", os.getenv("ALERT_TOP"), AUCTION_TOP_DEFAULT,
+        minimum=1, maximum=MAX_AUCTION_TOP,
     )
     ALERT_MAX_PRICE = parse_float_setting(
         "ALERT_MAX_PRICE", os.getenv("ALERT_MAX_PRICE"), 30,
@@ -307,7 +334,6 @@ def ref_price(lot):
 
 
 AUCTIONS_PER_PAGE = 50
-AUCTION_PAGES_DEFAULT = 10
 
 
 class SearchResult(list):
@@ -326,8 +352,8 @@ def scan_limit_note(pages):
 
 
 MAX_PAGE_WARNING = (
-    "Warning: 50 pages can make up to 50 requests to CSFloat; "
-    "scanning may take longer or trigger rate limits."
+    "Warning: 300 pages can make up to 300 requests to CSFloat and scan up to 15,000 auctions; "
+    "scanning may take several minutes or trigger rate limits."
 )
 
 
@@ -568,7 +594,7 @@ client = RadarBot()
 @app_commands.describe(
     max_price="Maximum price in USD",
     hours="Ending within the next N hours",
-    pages="1–50 pages, 50 listings each; 50 pages can make up to 50 API requests",
+    pages="1–300 pages, 50 listings each; 300 pages can make up to 300 API requests",
     top="Number of listings to show",
     min_discount="Minimum discount in percent (negative values are allowed)",
 )
@@ -576,8 +602,8 @@ async def auctions(
     interaction: discord.Interaction,
     max_price: app_commands.Range[float, 1.0, 5000.0] = 30.0,
     hours: app_commands.Range[float, 0.1, 720.0] = 12.0,
-    pages: app_commands.Range[int, 1, 50] = AUCTION_PAGES_DEFAULT,
-    top: app_commands.Range[int, 1, 30] = 30,
+    pages: app_commands.Range[int, 1, MAX_AUCTION_PAGES] = AUCTION_PAGES_DEFAULT,
+    top: app_commands.Range[int, 1, MAX_AUCTION_TOP] = AUCTION_TOP_DEFAULT,
     min_discount: float = 0.0,
 ):
     await interaction.response.defer(thinking=True)  # The CSFloat request may take a few seconds.
@@ -590,7 +616,7 @@ async def auctions(
     notes = []
     if getattr(found, "page_limit_hit", False):
         notes.append(scan_limit_note(pages))
-    if pages == 50:
+    if pages == MAX_AUCTION_PAGES:
         notes.append(MAX_PAGE_WARNING)
     note = "\n".join(notes) or None
     matching_rows = [r for r in found if r["disc"] >= min_discount]
@@ -674,17 +700,25 @@ async def alert_loop():
     try:
         channel_id = int(ALERT_CHANNEL_ID)
         channel = client.get_channel(channel_id) or await client.fetch_channel(channel_id)
-        rows = await asyncio.get_running_loop().run_in_executor(None, find_auctions, ALERT_MAX_PRICE, ALERT_HOURS)
+        rows = await asyncio.get_running_loop().run_in_executor(
+            None, find_auctions, ALERT_MAX_PRICE, ALERT_HOURS, ALERT_PAGES
+        )
+        scan_note = None
         if getattr(rows, "page_limit_hit", False):
             logger.warning(
                 "Automatic alert scan reached the %s-page limit; results may be incomplete.",
-                AUCTION_PAGES_DEFAULT,
+                ALERT_PAGES,
             )
+            scan_note = scan_limit_note(ALERT_PAGES)
         now = datetime.now(UTC)
         client.seen = {i: e for i, e in client.seen.items() if e > now}  # Drop expired auctions.
-        new = [r for r in rows if r["disc"] >= ALERT_MIN_DISCOUNT and r["id"] not in client.seen][:10]
+        new = [
+            r for r in rows
+            if r["disc"] >= ALERT_MIN_DISCOUNT and r["id"] not in client.seen
+        ][:ALERT_TOP]
         if new:
-            await channel.send(embed=build_embed(new, f"New auction deals: {len(new)}"))
+            for embed in build_embeds(new, f"New auction deals: {len(new)}", note=scan_note):
+                await channel.send(embed=embed)
             client.seen.update({r["id"]: r["exp"] for r in new})
         save_seen(client.seen)
     except Exception:  # Keep the loop alive if one iteration fails.
