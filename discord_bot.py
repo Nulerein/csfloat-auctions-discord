@@ -100,8 +100,8 @@ def parse_optional_discord_id(name, value):
 
 
 MIN_ALERT_INTERVAL_MIN = 1  # Never poll CSFloat more often than once a minute.
-MAX_AUCTION_PAGES = 300
-MAX_AUCTION_TOP = 90
+MAX_AUCTION_PAGES = 400
+MAX_AUCTION_TOP = 100
 AUCTION_PAGES_DEFAULT = MAX_AUCTION_PAGES
 AUCTION_TOP_DEFAULT = MAX_AUCTION_TOP
 
@@ -111,7 +111,7 @@ try:
         "ALERT_CHANNEL_ID", os.getenv("ALERT_CHANNEL_ID")
     )
     ALERT_INTERVAL_MIN = parse_float_setting(
-        "ALERT_INTERVAL_MIN", os.getenv("ALERT_INTERVAL_MIN"), 30,
+        "ALERT_INTERVAL_MIN", os.getenv("ALERT_INTERVAL_MIN"), 360,
         minimum=MIN_ALERT_INTERVAL_MIN,
     )
     ALERT_PAGES = parse_int_setting(
@@ -352,7 +352,7 @@ def scan_limit_note(pages):
 
 
 MAX_PAGE_WARNING = (
-    "Warning: 300 pages can make up to 300 requests to CSFloat and scan up to 15,000 auctions; "
+    "Warning: 400 pages can make up to 400 requests to CSFloat and scan up to 20,000 auctions; "
     "scanning may take several minutes or trigger rate limits."
 )
 
@@ -594,7 +594,7 @@ client = RadarBot()
 @app_commands.describe(
     max_price="Maximum price in USD",
     hours="Ending within the next N hours",
-    pages="1–300 pages, 50 listings each; 300 pages can make up to 300 API requests",
+    pages="1–400 pages, 50 listings each; 400 pages can make up to 400 API requests",
     top="Number of listings to show",
     min_discount="Minimum discount in percent (negative values are allowed)",
 )
@@ -695,7 +695,7 @@ async def deals(
     await send_embeds(interaction, build_embeds(rows, f"Buy-now listings ${min_price:g}-${max_price:g}, {mode}"))
 
 
-@tasks.loop(minutes=5)  # The actual interval is configured by ALERT_INTERVAL_MIN.
+@tasks.loop(minutes=360)  # The actual interval is configured by ALERT_INTERVAL_MIN.
 async def alert_loop():
     try:
         channel_id = int(ALERT_CHANNEL_ID)

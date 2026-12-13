@@ -72,9 +72,9 @@ Fill in `.env`:
 | `CSFLOAT_API_KEY` | No, but recommended | CSFloat API key. |
 | `GUILD_ID` | No | Discord server ID. When set, commands are synced to that server immediately. |
 | `ALERT_CHANNEL_ID` | No | Channel ID for automatic alerts. If empty, the bot only responds to commands. |
-| `ALERT_INTERVAL_MIN` | No | How often to check auctions, in minutes (at least `1`). Default: `30`. |
-| `ALERT_PAGES` | No | Pages to scan per automatic check (`1` to `300`, 50 listings per page). Default: `300`. |
-| `ALERT_TOP` | No | Maximum new auctions to post per automatic check (`1` to `90`). Default: `90`. |
+| `ALERT_INTERVAL_MIN` | No | How often to check auctions, in minutes (at least `1`). Default: `360` (6 hours). |
+| `ALERT_PAGES` | No | Pages to scan per automatic check (`1` to `400`, 50 listings per page). Default: `400`. |
+| `ALERT_TOP` | No | Maximum new auctions to post per automatic check (`1` to `100`). Default: `100`. |
 | `ALERT_MAX_PRICE` | No | Maximum price for alerts, in USD. Default: `30`. |
 | `ALERT_HOURS` | No | Alert for auctions ending within this many hours. Default: `6`. |
 | `ALERT_MIN_DISCOUNT` | No | Minimum discount for alerts, in percent. Default: `15`. |
@@ -105,8 +105,8 @@ Set command options directly in Discord.
 | --- | --- | --- |
 | `max_price` | `30` | Maximum price in USD (`1` to `5000`). |
 | `hours` | `12` | Show auctions ending within this many hours (`0.1` to `720`, up to 30 days). |
-| `pages` | `300` | Number of pages to scan (`1` to `300`; up to 15,000 auctions). Higher values make more requests to CSFloat and may take several minutes or trigger rate limits. |
-| `top` | `90` | Maximum number of results (`1` to `90`). Long lists are sent as several messages. |
+| `pages` | `400` | Number of pages to scan (`1` to `400`; up to 20,000 auctions). Higher values make more requests to CSFloat and may take several minutes or trigger rate limits. |
+| `top` | `100` | Maximum number of results (`1` to `100`). Long lists are sent as several messages. |
 | `min_discount` | `0` | Minimum discount in percent; negative values are allowed. |
 
 ### `/deals`
