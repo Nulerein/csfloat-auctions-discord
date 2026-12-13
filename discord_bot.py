@@ -101,7 +101,7 @@ def parse_optional_discord_id(name, value):
 
 MIN_ALERT_INTERVAL_MIN = 1  # Never poll CSFloat more often than once a minute.
 MAX_AUCTION_PAGES = 400
-MAX_AUCTION_TOP = 100
+MAX_AUCTION_TOP = 200
 AUCTION_PAGES_DEFAULT = MAX_AUCTION_PAGES
 AUCTION_TOP_DEFAULT = MAX_AUCTION_TOP
 
@@ -111,7 +111,7 @@ try:
         "ALERT_CHANNEL_ID", os.getenv("ALERT_CHANNEL_ID")
     )
     ALERT_INTERVAL_MIN = parse_float_setting(
-        "ALERT_INTERVAL_MIN", os.getenv("ALERT_INTERVAL_MIN"), 360,
+        "ALERT_INTERVAL_MIN", os.getenv("ALERT_INTERVAL_MIN"), 180,
         minimum=MIN_ALERT_INTERVAL_MIN,
     )
     ALERT_PAGES = parse_int_setting(
@@ -695,7 +695,7 @@ async def deals(
     await send_embeds(interaction, build_embeds(rows, f"Buy-now listings ${min_price:g}-${max_price:g}, {mode}"))
 
 
-@tasks.loop(minutes=360)  # The actual interval is configured by ALERT_INTERVAL_MIN.
+@tasks.loop(minutes=180)  # The actual interval is configured by ALERT_INTERVAL_MIN.
 async def alert_loop():
     try:
         channel_id = int(ALERT_CHANNEL_ID)
